@@ -1,0 +1,16 @@
+{
+  "name": "youtube-downloader-server",
+  "version": "1.0.0",
+  "description": "YouTube downloader API",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch-path=server.js --watch-path=routes --watch-path=services server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.0",
+    "ffmpeg-static": "^5.2.0",
+    "multer": "^2.3.0"
+  }
+}

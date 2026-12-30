@@ -1,0 +1,4 @@
+app/
+dist/
+.cache/
+build/icon.png

@@ -24,6 +24,13 @@ export default function Navbar() {
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
         <button
           className="btn btn-ghost"
+          onClick={() => navigate('/workspace?section=downloader')}
+          title="Download YouTube videos as MP4"
+        >
+          ⬇ Download
+        </button>
+        <button
+          className="btn btn-ghost"
           onClick={() => navigate('/workspace')}
         >
           Dashboard

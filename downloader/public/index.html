@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube Downloader — High Quality Video</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">▶</span>
+      <div>
+        <div class="brand-name">YouTube Downloader</div>
+        <div class="brand-sub">High-quality video, your way</div>
+      </div>
+    </div>
+    <a class="gh" href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener">powered by yt-dlp</a>
+  </header>
+
+  <main class="container">
+    <!-- STEP 1 — URL input -->
+    <section class="card" id="step-input">
+      <h2 class="step-title"><span class="step-num">1</span> Paste a YouTube URL</h2>
+      <form id="urlForm" class="url-form" autocomplete="off">
+        <input
+          id="urlInput"
+          type="url"
+          required
+          placeholder="https://www.youtube.com/watch?v=…"
+          spellcheck="false"
+        />
+        <button type="submit" id="fetchBtn">
+          <span class="btn-label">Fetch</span>
+          <span class="spinner" hidden></span>
+        </button>
+      </form>
+
+      <!-- Auth — collapsed by default; expand when YouTube asks for sign-in -->
+      <details class="auth">
+        <summary>
+          <span>🔐 Authentication (optional)</span>
+          <span class="auth-hint">Only needed if YouTube asks "Sign in to confirm you're not a bot"</span>
+        </summary>
+        <div class="auth-body">
+          <label class="field">
+            <span class="field-label">Use cookies from a browser</span>
+            <select id="browserSelect">
+              <option value="">— None (anonymous) —</option>
+            </select>
+            <span class="field-hint">
+              Close the browser first. Only desktop Chromium-based / Firefox are reliable on Windows.
+            </span>
+          </label>
+
+          <div class="field">
+            <span class="field-label">Or upload cookies.txt</span>
+            <label class="file-drop" id="cookiesDrop">
+              <input type="file" id="cookiesFile" accept=".txt,.cookies,text/plain" hidden />
+              <span id="cookiesFileName">Click to choose a cookies.txt file</span>
+            </label>
+            <span class="field-hint">
+              Export with a browser extension like
+              <a href="https://chrome.google.com/webstore/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc" target="_blank" rel="noopener">Get cookies.txt LOCALLY</a>
+              while signed into YouTube.
+            </span>
+          </div>
+
+          <div id="authStatus" class="auth-status" hidden></div>
+        </div>
+      </details>
+
+      <div id="urlError" class="error" hidden></div>
+    </section>
+
+    <!-- STEP 2 — Metadata + quality picker -->
+    <section class="card hidden" id="step-pick">
+      <h2 class="step-title"><span class="step-num">2</span> Choose a quality</h2>
+
+      <div class="meta">
+        <img id="thumb" class="thumb" alt="" />
+        <div class="meta-text">
+          <div id="title" class="title">…</div>
+          <div class="meta-row">
+            <span id="channel" class="meta-pill">—</span>
+            <span id="duration" class="meta-pill">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div id="qualityGrid" class="quality-grid"></div>
+      <div id="qualityError" class="error" hidden></div>
+
+      <div class="actions">
+        <button id="backBtn" class="ghost-btn" type="button">← Different video</button>
+        <button id="downloadBtn" class="primary-btn" type="button" disabled>
+          Download selected
+        </button>
+      </div>
+    </section>
+
+    <!-- STEP 3 — Progress + download -->
+    <section class="card hidden" id="step-progress">
+      <h2 class="step-title"><span class="step-num">3</span> Downloading</h2>
+
+      <div class="progress-wrap">
+        <div class="progress-track">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="progressPct">0%</span>
+          <span id="progressPhase">Preparing…</span>
+        </div>
+        <div class="progress-sub">
+          <span id="progressSize">—</span>
+          <span id="progressSpeed">—</span>
+          <span id="progressEta">—</span>
+        </div>
+      </div>
+
+      <div id="doneActions" class="actions hidden">
+        <button id="newBtn" class="ghost-btn" type="button">Download another</button>
+        <a id="fileLink" class="primary-btn" href="#" download>Save to your device</a>
+      </div>
+
+      <div id="progressError" class="error" hidden></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Built with Node.js · yt-dlp · FFmpeg</span>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

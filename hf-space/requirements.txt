@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+gradio
+spaces
+yt-dlp
+Pillow
+fpdf2
+python-pptx

@@ -6,6 +6,7 @@ import useAppStore from '../../stores/appStore';
 
 const navItems = [
   { id: 'new-video', icon: '➕', label: 'New Video' },
+  { id: 'downloader', icon: '⬇', label: 'Download Video' },
   { id: 'projects', icon: '📂', label: 'Projects' },
   { id: 'exports', icon: '📥', label: 'Exports' },
   { id: 'analytics', icon: '📊', label: 'Analytics' },

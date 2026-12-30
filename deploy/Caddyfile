@@ -1,0 +1,14 @@
+{$DOMAIN} {
+	# Live progress uses Server-Sent Events; compressing them would buffer the stream
+	@compressible not path /api/extract/*/status /api/downloader/*/status
+	encode @compressible zstd gzip
+
+	reverse_proxy vidslides:7860
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

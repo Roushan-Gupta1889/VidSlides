@@ -4,22 +4,21 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import useAppStore from '../../stores/appStore';
-import { exportPdf, exportPpt } from '../../services/api';
+import { exportPdf, exportPpt, getErrorMessage } from '../../services/api';
+import { extractVideoId } from '../../utils/youtube';
 
 export default function ExportBar() {
-  const { slides, videoMeta } = useAppStore();
+  const { slides, videoMeta, videoUrl } = useAppStore();
   const [exporting, setExporting] = useState(null); // 'pdf' | 'ppt' | null
+  const [exportError, setExportError] = useState('');
 
-  const selectedSlides = slides.filter(s => s.selected);
-  const videoId = useAppStore.getState().cache
-    ? Object.keys(useAppStore.getState().cache).find(id =>
-        useAppStore.getState().cache[id]?.meta?.title === videoMeta?.title
-      )
-    : null;
+  const selectedSlides = slides.filter((s) => s.selected);
+  const videoId = extractVideoId(videoUrl) || 'export';
 
   const handleExport = async (type) => {
     if (selectedSlides.length === 0) return;
     setExporting(type);
+    setExportError('');
 
     try {
       const exportSlides = selectedSlides.map(s => ({
@@ -28,12 +27,12 @@ export default function ExportBar() {
       }));
 
       if (type === 'pdf') {
-        await exportPdf(videoId || 'export', videoMeta?.title || 'VidSlides', exportSlides);
+        await exportPdf(videoId, videoMeta?.title || 'VidSlides', exportSlides);
       } else {
-        await exportPpt(videoId || 'export', videoMeta?.title || 'VidSlides', exportSlides);
+        await exportPpt(videoId, videoMeta?.title || 'VidSlides', exportSlides);
       }
     } catch (err) {
-      console.error('Export failed:', err);
+      setExportError(await getErrorMessage(err, 'Export failed. Please try again.'));
     } finally {
       setExporting(null);
     }
@@ -49,8 +48,8 @@ export default function ExportBar() {
       exit={{ y: 100, opacity: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
     >
-      <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', whiteSpace: 'nowrap' }}>
-        {selectedSlides.length} of {slides.length} selected
+      <span style={{ color: exportError ? 'var(--error)' : 'var(--text-secondary)', fontSize: '0.9rem' }}>
+        {exportError || `${selectedSlides.length} of ${slides.length} selected`}
       </span>
 
       <button

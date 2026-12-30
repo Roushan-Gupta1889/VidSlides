@@ -6,16 +6,11 @@ import useAppStore from '../../stores/appStore';
 import { formatDuration } from '../../utils/youtube';
 
 export default function ProjectsList() {
-  const { projects, deleteProject, setActiveSection, setSlides, setVideoMeta, setProcessingState, getCachedResult } = useAppStore();
+  const { projects, deleteProject, setActiveSection, setPendingUrl } = useAppStore();
 
   const loadProject = (project) => {
-    const cached = getCachedResult(project.videoId);
-    if (cached) {
-      setVideoMeta(cached.meta);
-      setSlides(cached.slides);
-      setProcessingState('success');
-      setActiveSection('new-video');
-    }
+    setPendingUrl(`https://www.youtube.com/watch?v=${project.videoId}`);
+    setActiveSection('new-video');
   };
 
   if (projects.length === 0) {

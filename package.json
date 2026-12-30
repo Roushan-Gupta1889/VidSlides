@@ -6,7 +6,12 @@
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "cd server && npm run dev",
     "dev:client": "cd client && npm run dev",
+    "dev:downloader": "cd downloader && npm run dev",
     "build": "cd client && npm run build",
+    "start": "cd server && npm start",
+    "app": "npm run build && npm start",
+    "desktop": "cd desktop && npm start",
+    "desktop:build": "cd desktop && npm run dist",
     "install:all": "npm install && cd server && npm install && cd ../client && npm install"
   },
   "devDependencies": {

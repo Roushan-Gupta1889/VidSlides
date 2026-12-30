@@ -9,7 +9,9 @@ const { v4: uuidv4 } = require('uuid');
 const path = require('path');
 const fs = require('fs');
 
-const FRAMES_DIR = path.join(__dirname, '..', 'tmp', 'frames');
+const { dataPath } = require('../utils/paths');
+
+const FRAMES_DIR = dataPath('frames');
 
 /**
  * POST /api/export/pdf
@@ -17,6 +19,8 @@ const FRAMES_DIR = path.join(__dirname, '..', 'tmp', 'frames');
  * 
  * Body: { videoId, title, slides: [{ image, timestamp }] }
  */
+const MAX_EXPORT_SLIDES = 3000;
+
 async function exportPdf(req, res, next) {
   try {
     const { videoId, title, slides } = req.body;
@@ -24,11 +28,18 @@ async function exportPdf(req, res, next) {
     if (!slides || !Array.isArray(slides) || slides.length === 0) {
       throw createError('No slides provided for export', 400);
     }
+    if (slides.length > MAX_EXPORT_SLIDES) {
+      throw createError(`Too many slides (max ${MAX_EXPORT_SLIDES} per export)`, 400);
+    }
 
     // Resolve file paths for slides
-    const resolvedSlides = resolveSlides(slides, videoId);
-    
-    const exportId = `${videoId}_${uuidv4().substring(0, 8)}`;
+    const safeVideoId = path.basename(String(videoId || 'export'));
+    const resolvedSlides = resolveSlides(slides, safeVideoId);
+    if (resolvedSlides.length === 0) {
+      throw createError('Slide images expired from temporary storage. Please re-extract the slides.', 410);
+    }
+
+    const exportId = `${safeVideoId}_${uuidv4().substring(0, 8)}`;
     const pdfPath = await generatePdf(resolvedSlides, title || 'VidSlides Export', exportId);
 
     // Stream the file to client
@@ -64,11 +75,18 @@ async function exportPpt(req, res, next) {
     if (!slides || !Array.isArray(slides) || slides.length === 0) {
       throw createError('No slides provided for export', 400);
     }
+    if (slides.length > MAX_EXPORT_SLIDES) {
+      throw createError(`Too many slides (max ${MAX_EXPORT_SLIDES} per export)`, 400);
+    }
 
     // Resolve file paths for slides
-    const resolvedSlides = resolveSlides(slides, videoId);
+    const safeVideoId = path.basename(String(videoId || 'export'));
+    const resolvedSlides = resolveSlides(slides, safeVideoId);
+    if (resolvedSlides.length === 0) {
+      throw createError('Slide images expired from temporary storage. Please re-extract the slides.', 410);
+    }
 
-    const exportId = `${videoId}_${uuidv4().substring(0, 8)}`;
+    const exportId = `${safeVideoId}_${uuidv4().substring(0, 8)}`;
     const pptPath = await generatePpt(resolvedSlides, title || 'VidSlides Export', exportId);
 
     // Stream the file to client
@@ -94,20 +112,18 @@ async function exportPpt(req, res, next) {
  * Resolve slide image paths from relative URLs to absolute file paths
  */
 function resolveSlides(slides, videoId) {
-  return slides.map(slide => {
+  const resolved = [];
+  for (const slide of slides) {
+    if (!slide || typeof slide.image !== 'string') continue;
     // Convert /frames/videoId/0001.jpg → absolute path
-    const imageName = path.basename(slide.image);
-    const filePath = path.join(FRAMES_DIR, videoId, imageName);
-
+    const filePath = path.join(FRAMES_DIR, videoId, path.basename(slide.image));
     if (!fs.existsSync(filePath)) {
       console.warn(`[export] Missing slide image: ${filePath}`);
+      continue;
     }
-
-    return {
-      ...slide,
-      filePath,
-    };
-  });
+    resolved.push({ timestamp: String(slide.timestamp || ''), filePath });
+  }
+  return resolved;
 }
 
 /**

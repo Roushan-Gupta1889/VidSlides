@@ -9,6 +9,10 @@ Chart.register(...registerables);
 
 export default function AnalyticsDashboard() {
   const { analytics } = useAppStore();
+  const timedRuns = (analytics.history || []).filter((h) => h.durationMs > 0);
+  const avgSec = timedRuns.length > 0
+    ? `${(timedRuns.reduce((sum, h) => sum + h.durationMs, 0) / timedRuns.length / 1000).toFixed(1)}s`
+    : '—';
   const chartRef = useRef(null);
   const chartInstance = useRef(null);
 
@@ -95,6 +99,14 @@ export default function AnalyticsDashboard() {
           </div>
           <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
             Total Sessions
+          </div>
+        </div>
+        <div className="card" style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '2.5rem', fontWeight: 800, marginBottom: '4px' }} className="gradient-text">
+            {avgSec}
+          </div>
+          <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+            Avg Processing Time
           </div>
         </div>
       </div>

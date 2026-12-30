@@ -1,7 +1,52 @@
 /**
  * Workspace — TopBar
  */
+import { useState } from 'react';
 import useAppStore from '../../stores/appStore';
+import { canUseLocalEngine, initEngine } from '../../services/api';
+
+function EngineSwitch() {
+  const { engine, setEngine } = useAppStore();
+  const [busy, setBusy] = useState(false);
+  const toggleable = canUseLocalEngine();
+
+  const switchTo = async (preference) => {
+    setBusy(true);
+    try {
+      setEngine(await initEngine(preference));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const isLocal = engine.mode === 'local';
+  const label = engine.mode === 'unknown' ? 'Connecting…' : isLocal ? '⚡ Local engine' : '☁ Cloud engine';
+  const title = isLocal
+    ? 'Processing runs on this computer: your own internet & CPU, no queue, no limits.'
+    : 'Processing runs on the shared free server. For unlimited speed, run VidSlides on your computer and switch to Local.';
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+      <span className={`badge ${isLocal ? 'badge-success' : 'badge-accent'}`} title={title}>{label}</span>
+      {toggleable && (
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled={busy}
+          onClick={() => switchTo(isLocal ? 'cloud' : 'local')}
+          title={isLocal ? 'Use the hosted server' : `Use a VidSlides engine running on this computer`}
+        >
+          {busy ? '…' : isLocal ? 'Use cloud' : 'Use local'}
+        </button>
+      )}
+      {engine.localUnavailable && (
+        <span style={{ color: 'var(--warning, #f59e0b)', fontSize: '0.75rem' }}>
+          Local engine not found — start VidSlides on this computer
+        </span>
+      )}
+    </div>
+  );
+}
 
 export default function TopBar() {
   const { isLoggedIn, user, login, logout, setSidebarOpen } = useAppStore();
@@ -23,7 +68,8 @@ export default function TopBar() {
         </span>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+        <EngineSwitch />
         {isLoggedIn ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{

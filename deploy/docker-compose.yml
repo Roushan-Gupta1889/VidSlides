@@ -1,0 +1,46 @@
+# VidSlides production stack: app container + Caddy (automatic HTTPS via Let's Encrypt)
+#   cd deploy && cp .env.example .env   # fill in DOMAIN etc.
+#   docker compose up -d --build
+
+services:
+  vidslides:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: vidslides:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "7860"
+      NODE_ENV: production
+    volumes:
+      # Video cache, slides and the refreshed YouTube cookie jar survive restarts/redeploys
+      - vidslides-data:/app/server/tmp
+    expose:
+      - "7860"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - vidslides
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  vidslides-data:
+  caddy-data:
+  caddy-config:

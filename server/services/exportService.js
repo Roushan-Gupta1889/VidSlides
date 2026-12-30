@@ -8,7 +8,9 @@ const PptxGenJS = require('pptxgenjs');
 const fs = require('fs');
 const path = require('path');
 
-const EXPORTS_DIR = path.join(__dirname, '..', 'tmp', 'exports');
+const { dataPath } = require('../utils/paths');
+
+const EXPORTS_DIR = dataPath('exports');
 
 // Ensure directory exists
 if (!fs.existsSync(EXPORTS_DIR)) {

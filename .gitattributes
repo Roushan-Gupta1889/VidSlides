@@ -1,0 +1,5 @@
+# Scripts and configs executed on Linux servers must keep LF endings
+*.sh text eol=lf
+Caddyfile text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf

@@ -1,21 +1,36 @@
 /**
  * Workspace Page
  */
+import { useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Sidebar from '../components/workspace/Sidebar';
 import TopBar from '../components/workspace/TopBar';
 import VideoInput from '../components/workspace/VideoInput';
+import DownloaderPanel from '../components/workspace/DownloaderPanel';
 import ProjectsList from '../components/workspace/ProjectsList';
 import AnalyticsDashboard from '../components/workspace/AnalyticsDashboard';
-import LoginModal from '../components/workspace/LoginModal';
 import useAppStore from '../stores/appStore';
+import { initEngine } from '../services/api';
 
 export default function Workspace() {
-  const { activeSection } = useAppStore();
+  const { activeSection, setActiveSection, setEngine } = useAppStore();
+  const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    const section = searchParams.get('section');
+    if (section) setActiveSection(section);
+  }, [searchParams, setActiveSection]);
+
+  useEffect(() => {
+    initEngine().then(setEngine);
+  }, [setEngine]);
 
   const renderSection = () => {
     switch (activeSection) {
       case 'new-video':
         return <VideoInput />;
+      case 'downloader':
+        return <DownloaderPanel />;
       case 'projects':
         return <ProjectsList />;
       case 'exports':
@@ -42,7 +57,6 @@ export default function Workspace() {
       <main className="workspace-main">
         {renderSection()}
       </main>
-      <LoginModal />
     </div>
   );
 }

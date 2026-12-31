@@ -9,6 +9,7 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 
+const { createUpdater } = require('./updater');
 const pkg = require('./package.json');
 
 const APP_ROOT = path.join(__dirname, 'app');
@@ -30,6 +31,7 @@ const START_IN_BACKGROUND = HEADLESS || process.argv.includes('--background') ||
 let mainWindow = null;
 let tray = null;
 let engine = null;
+let updater = null;
 let isQuitting = false;
 let shownTrayNotice = false;
 
@@ -77,6 +79,10 @@ if (!app.requestSingleInstanceLock()) {
       showTrayBalloon('VidSlides Engine Ready', `Running locally on http://127.0.0.1:${engine?.port || PREFERRED_PORT}`);
       return;
     }
+    if (action === 'update') {
+      updater?.handlePrimaryAction().catch(() => {});
+      return;
+    }
     if (!HEADLESS) {
       if (mainWindow && !mainWindow.isDestroyed()) {
         if (mainWindow.isMinimized()) mainWindow.restore();
@@ -93,6 +99,10 @@ if (!app.requestSingleInstanceLock()) {
     const action = parseProtocolAction([url]);
     if (action === 'start') {
       showTrayBalloon('VidSlides Engine Ready', `Running locally on http://127.0.0.1:${engine?.port || PREFERRED_PORT}`);
+      return;
+    }
+    if (action === 'update') {
+      updater?.handlePrimaryAction().catch(() => {});
       return;
     }
     if (!HEADLESS && engine) {
@@ -189,11 +199,62 @@ function setAutoStartEnabled(enabled) {
   }
 }
 
+function formatUpdateMenuItem() {
+  const st = updater?.getState();
+  if (!st || st.status === 'idle' || st.status === 'error') {
+    return {
+      label: `Check for Updates... (v${pkg.version})`,
+      click: () => updater?.checkForUpdates({ interactive: true }).catch(() => {}),
+    };
+  }
+  if (st.status === 'checking') {
+    return { label: 'Checking for Updates...', enabled: false };
+  }
+  if (st.status === 'available' && st.latestVersion) {
+    return {
+      label: st.canAutoInstall
+        ? `Download & Install v${st.latestVersion}`
+        : `Download Update v${st.latestVersion}`,
+      click: () => updater?.downloadAndApplyUpdate().catch(() => {}),
+    };
+  }
+  if (st.status === 'downloading') {
+    return {
+      label: `Downloading v${st.latestVersion || ''} (${st.downloadPercent || 0}%)...`,
+      enabled: false,
+    };
+  }
+  if (st.status === 'downloaded') {
+    return {
+      label: st.canAutoInstall
+        ? `Restart & Install v${st.latestVersion || ''}`
+        : `Open Downloaded v${st.latestVersion || ''}`,
+      click: () => updater?.downloadAndApplyUpdate().catch(() => {}),
+    };
+  }
+  return {
+    label: `Check for Updates... (v${pkg.version})`,
+    click: () => updater?.checkForUpdates({ interactive: true }).catch(() => {}),
+  };
+}
+
 function updateTrayMenu() {
   if (!tray) return;
   const port = engine?.port || PREFERRED_PORT;
+  const st = updater?.getState();
+  if (st?.status === 'downloading') {
+    tray.setToolTip(`VidSlides v${pkg.version} · Downloading v${st.latestVersion || ''} (${st.downloadPercent || 0}%)`);
+  } else if (st?.status === 'downloaded') {
+    tray.setToolTip(`VidSlides v${pkg.version} · Update v${st.latestVersion || ''} Ready`);
+  } else if (st?.status === 'available' && st.latestVersion) {
+    tray.setToolTip(`VidSlides v${pkg.version} · Update v${st.latestVersion} Available`);
+  } else {
+    tray.setToolTip(`VidSlides Engine running on 127.0.0.1:${port}`);
+  }
+
   const menu = Menu.buildFromTemplate([
     { label: `VidSlides Engine · Running (:${port})`, enabled: false },
+    formatUpdateMenuItem(),
     { type: 'separator' },
     {
       label: 'Open VidSlides Workspace',
@@ -314,7 +375,33 @@ async function boot() {
   configureEnvironment();
   engine = await startEngine();
   console.log(`[desktop] Engine ready on http://127.0.0.1:${engine.port} (data: ${process.env.VIDSLIDES_DATA_DIR})`);
+
+  updater = createUpdater({
+    app,
+    dialog,
+    shell,
+    pkg,
+    headless: HEADLESS,
+    showBalloon: showTrayBalloon,
+    getWindow: () => mainWindow,
+    getEngineStats: () => {
+      try {
+        const { heavyJobs } = require(path.join(APP_ROOT, 'server', 'utils', 'jobQueue'));
+        return heavyJobs.stats();
+      } catch {
+        return { active: 0, queued: 0 };
+      }
+    },
+    onStateChange: () => updateTrayMenu(),
+  });
+
   createTray();
+  updater.startAutoChecks();
+
+  if (initialProtocol === 'update') {
+    updater.handlePrimaryAction().catch(() => {});
+  }
+
   if (START_IN_BACKGROUND) {
     if (initialProtocol === 'start') {
       showTrayBalloon('VidSlides Engine Ready', `Connected on http://127.0.0.1:${engine.port}`);
@@ -334,6 +421,7 @@ app.on('window-all-closed', () => {
 let cleanupStarted = false;
 app.on('before-quit', (event) => {
   isQuitting = true;
+  updater?.dispose();
   if (cleanupStarted || !engine) return;
   cleanupStarted = true;
   event.preventDefault();

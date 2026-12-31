@@ -129,6 +129,7 @@ app.get('/api/health', (req, res) => {
     uptime: process.uptime(),
     queue: heavyJobs.stats(),
     features: { browserCookies: ALLOW_BROWSER_COOKIES },
+    ...(global.__vidslidesDesktopStatus ? { desktop: global.__vidslidesDesktopStatus } : {}),
   });
 });
 

@@ -1,7 +1,7 @@
 {
   "name": "vidslides-desktop",
   "productName": "VidSlides",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "VidSlides desktop — turn YouTube videos into slides on your own computer",
   "main": "main.js",
   "author": "VidSlides",
@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "cors": "^2.8.5",
+    "electron-updater": "^6.8.11",
     "express": "^4.21.0",
     "ffmpeg-static": "^5.2.0",
     "fluent-ffmpeg": "^2.1.3",
@@ -46,10 +47,18 @@
     },
     "files": [
       "main.js",
+      "updater.js",
       "package.json",
       "build/icon.png",
       "app/**/*",
       "!**/node_modules/yt-dlp-exec/bin/**"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Roushan-Gupta1889",
+        "repo": "VidSlides"
+      }
     ],
     "protocols": [
       {
@@ -60,10 +69,15 @@
       }
     ],
     "win": {
-      "target": ["nsis", "portable"],
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "verifyUpdateCodeSignature": false,
       "icon": "build/icon.png"
     },
     "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
@@ -72,12 +86,16 @@
       "artifactName": "${productName}-${version}-portable.${ext}"
     },
     "mac": {
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "category": "public.app-category.productivity",
       "icon": "build/icon.png"
     },
     "linux": {
-      "target": ["AppImage"],
+      "target": [
+        "AppImage"
+      ],
       "category": "Utility",
       "icon": "build/icon.png"
     }

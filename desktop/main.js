@@ -1,10 +1,10 @@
 /**
- * VidSlides Desktop — runs the VidSlides engine (Express + yt-dlp + ffmpeg) inside the app
- * and shows the web UI in a window. Everything happens on the user's machine: their home IP
- * (no YouTube bot checks), their CPU, no queue and no length limits.
+ * VidSlides Desktop — runs the VidSlides engine (Express + yt-dlp + ffmpeg) inside Electron
+ * with System Tray persistence, optional Start-at-Login background launch, and `vidslides://`
+ * protocol wake-up for StudyPlus YT and VidSlides Web.
  */
 
-const { app, BrowserWindow, shell, dialog } = require('electron');
+const { app, BrowserWindow, shell, dialog, Tray, Menu, nativeImage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -12,22 +12,99 @@ const { spawn } = require('child_process');
 const pkg = require('./package.json');
 
 const APP_ROOT = path.join(__dirname, 'app');
-// Fixed port so the hosted website's "Use local" switch can find this engine
+const ICON_PATH = path.join(__dirname, 'build', 'icon.png');
+// Fixed port so the hosted website's "Use local" switch / StudyPlus YT can find this engine
 const PREFERRED_PORT = Number(process.env.VIDSLIDES_PORT) || 3001;
 const HEADLESS = process.env.VIDSLIDES_HEADLESS === '1';
 
+function parseProtocolAction(argv = []) {
+  const raw = argv.find((a) => typeof a === 'string' && a.toLowerCase().startsWith('vidslides://'));
+  if (!raw) return null;
+  const cleaned = raw.replace(/^vidslides:\/\//i, '').replace(/\/+$/, '').toLowerCase();
+  return cleaned || 'open';
+}
+
+const initialProtocol = parseProtocolAction(process.argv);
+const START_IN_BACKGROUND = HEADLESS || process.argv.includes('--background') || initialProtocol === 'start';
+
 let mainWindow = null;
+let tray = null;
 let engine = null;
+let isQuitting = false;
+let shownTrayNotice = false;
+
+function registerProtocolClient() {
+  try {
+    if (process.defaultApp && process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient('vidslides', process.execPath, [path.resolve(process.argv[1])]);
+    } else {
+      app.setAsDefaultProtocolClient('vidslides');
+    }
+  } catch (err) {
+    console.warn('[desktop] Protocol registration skipped:', err.message);
+  }
+}
+
+function loadAppIcon(size = null) {
+  try {
+    if (!fs.existsSync(ICON_PATH)) return undefined;
+    let img = nativeImage.createFromPath(ICON_PATH);
+    if (img.isEmpty()) return undefined;
+    if (size) img = img.resize({ width: size, height: size });
+    return img;
+  } catch {
+    return undefined;
+  }
+}
+
+function showTrayBalloon(title, body) {
+  try {
+    if (Notification.isSupported()) {
+      new Notification({ title, body, icon: loadAppIcon(64), silent: true }).show();
+    }
+  } catch {
+    // Non-fatal
+  }
+}
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
+  app.on('second-instance', (_event, argv) => {
+    const action = parseProtocolAction(argv);
+    if (action === 'start') {
+      // Browser clicked vidslides://start — keep running quietly in tray and notify without stealing focus
+      showTrayBalloon('VidSlides Engine Ready', `Running locally on http://127.0.0.1:${engine?.port || PREFERRED_PORT}`);
+      return;
+    }
+    if (!HEADLESS) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+      } else if (engine) {
+        createWindow(engine.port);
+      }
     }
   });
+
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    const action = parseProtocolAction([url]);
+    if (action === 'start') {
+      showTrayBalloon('VidSlides Engine Ready', `Running locally on http://127.0.0.1:${engine?.port || PREFERRED_PORT}`);
+      return;
+    }
+    if (!HEADLESS && engine) {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.show();
+        mainWindow.focus();
+      } else {
+        createWindow(engine.port);
+      }
+    }
+  });
+
   app.whenReady().then(boot).catch((err) => {
     dialog.showErrorBox('VidSlides failed to start', String(err?.stack || err));
     app.quit();
@@ -63,8 +140,20 @@ function configureEnvironment() {
   process.env.VIDSLIDES_DATA_DIR = path.join(userData, 'data');
   process.env.CLIENT_DIST_DIR = path.join(APP_ROOT, 'client', 'dist');
   process.env.HOST = '127.0.0.1';
+
   const origins = [process.env.CORS_ORIGINS, ...(pkg.vidslides?.allowedOrigins || [])].filter(Boolean);
   if (origins.length) process.env.CORS_ORIGINS = origins.join(',');
+
+  const extraPatterns = pkg.vidslides?.allowedOriginPatterns || [];
+  if (process.env.CORS_ORIGIN_PATTERNS || extraPatterns.length) {
+    const envList = process.env.CORS_ORIGIN_PATTERNS
+      ? (process.env.CORS_ORIGIN_PATTERNS.trim().startsWith('[')
+        ? JSON.parse(process.env.CORS_ORIGIN_PATTERNS)
+        : process.env.CORS_ORIGIN_PATTERNS.split(','))
+      : [];
+    process.env.CORS_ORIGIN_PATTERNS = JSON.stringify([...envList, ...extraPatterns].filter(Boolean));
+  }
+
   const ytdlp = prepareYtdlp(userData);
   if (ytdlp) process.env.YTDLP_PATH = ytdlp;
 }
@@ -80,6 +169,91 @@ async function startEngine() {
   }
 }
 
+function getAutoStartEnabled() {
+  try {
+    return Boolean(app.getLoginItemSettings({ args: ['--background'] }).openAtLogin);
+  } catch {
+    return false;
+  }
+}
+
+function setAutoStartEnabled(enabled) {
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: Boolean(enabled),
+      openAsHidden: true,
+      args: ['--background'],
+    });
+  } catch (err) {
+    console.warn('[desktop] Could not update login item settings:', err.message);
+  }
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  const port = engine?.port || PREFERRED_PORT;
+  const menu = Menu.buildFromTemplate([
+    { label: `VidSlides Engine · Running (:${port})`, enabled: false },
+    { type: 'separator' },
+    {
+      label: 'Open VidSlides Workspace',
+      click: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+          mainWindow.focus();
+        } else if (engine) {
+          createWindow(engine.port);
+        }
+      },
+    },
+    {
+      label: 'Start Engine Automatically at Login',
+      type: 'checkbox',
+      checked: getAutoStartEnabled(),
+      click: (item) => {
+        setAutoStartEnabled(item.checked);
+        updateTrayMenu();
+      },
+    },
+    { type: 'separator' },
+    {
+      label: 'Quit VidSlides',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    },
+  ]);
+  tray.setContextMenu(menu);
+}
+
+function createTray() {
+  if (tray || HEADLESS) return;
+  const trayImg = loadAppIcon(process.platform === 'darwin' ? 18 : 16);
+  if (!trayImg) return;
+
+  try {
+    tray = new Tray(trayImg);
+    tray.setToolTip(`VidSlides Engine running on 127.0.0.1:${engine?.port || PREFERRED_PORT}`);
+    tray.on('click', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isVisible()) {
+          mainWindow.focus();
+        } else {
+          mainWindow.show();
+        }
+      } else if (engine) {
+        createWindow(engine.port);
+      }
+    });
+    updateTrayMenu();
+  } catch (err) {
+    console.warn('[desktop] Tray unavailable:', err.message);
+    tray = null;
+  }
+}
+
 function createWindow(port) {
   const origin = `http://127.0.0.1:${port}`;
   mainWindow = new BrowserWindow({
@@ -88,6 +262,7 @@ function createWindow(port) {
     minWidth: 960,
     minHeight: 640,
     title: 'VidSlides',
+    icon: loadAppIcon(),
     backgroundColor: '#0a0a0f',
     autoHideMenuBar: true,
     show: false,
@@ -98,7 +273,11 @@ function createWindow(port) {
     },
   });
 
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.once('ready-to-show', () => {
+    if (!START_IN_BACKGROUND || initialProtocol !== 'start') {
+      mainWindow?.show();
+    }
+  });
 
   // Keep the app on its own origin; everything else opens in the user's browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -112,25 +291,53 @@ function createWindow(port) {
     }
   });
 
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && tray) {
+      event.preventDefault();
+      mainWindow.hide();
+      if (!shownTrayNotice) {
+        shownTrayNotice = true;
+        showTrayBalloon(
+          'VidSlides is still running',
+          'The local engine stays active in your tray for StudyPlus YT.'
+        );
+      }
+    }
+  });
+
   mainWindow.on('closed', () => { mainWindow = null; });
   mainWindow.loadURL(`${origin}/workspace`);
 }
 
 async function boot() {
+  registerProtocolClient();
   configureEnvironment();
   engine = await startEngine();
   console.log(`[desktop] Engine ready on http://127.0.0.1:${engine.port} (data: ${process.env.VIDSLIDES_DATA_DIR})`);
-  if (!HEADLESS) createWindow(engine.port);
+  createTray();
+  if (START_IN_BACKGROUND) {
+    if (initialProtocol === 'start') {
+      showTrayBalloon('VidSlides Engine Ready', `Connected on http://127.0.0.1:${engine.port}`);
+    }
+    return;
+  }
+  createWindow(engine.port);
 }
 
 app.on('window-all-closed', () => {
-  if (!HEADLESS) app.quit();
+  // Keep running in the tray unless explicitly quitting (or no tray in headless mode)
+  if (isQuitting || (!tray && !HEADLESS)) {
+    app.quit();
+  }
 });
 
-let quitting = false;
+let cleanupStarted = false;
 app.on('before-quit', (event) => {
-  if (quitting || !engine) return;
-  quitting = true;
+  isQuitting = true;
+  if (cleanupStarted || !engine) return;
+  cleanupStarted = true;
   event.preventDefault();
+  try { tray?.destroy(); } catch { /* ignore */ }
+  tray = null;
   Promise.race([engine.stop(), new Promise((r) => setTimeout(r, 3000))]).finally(() => app.exit(0));
 });

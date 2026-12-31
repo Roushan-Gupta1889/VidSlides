@@ -1,7 +1,7 @@
 {
   "name": "vidslides-desktop",
   "productName": "VidSlides",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "VidSlides desktop — turn YouTube videos into slides on your own computer",
   "main": "main.js",
   "author": "VidSlides",
@@ -14,7 +14,11 @@
     "dist": "npm run prepare:app && electron-builder"
   },
   "vidslides": {
-    "allowedOrigins": []
+    "allowedOrigins": [
+      "http://localhost:3000",
+      "https://study-plus-yt-next-js.vercel.app"
+    ],
+    "allowedOriginPatterns": []
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -43,8 +47,17 @@
     "files": [
       "main.js",
       "package.json",
+      "build/icon.png",
       "app/**/*",
       "!**/node_modules/yt-dlp-exec/bin/**"
+    ],
+    "protocols": [
+      {
+        "name": "VidSlides Engine",
+        "schemes": [
+          "vidslides"
+        ]
+      }
     ],
     "win": {
       "target": ["nsis", "portable"],

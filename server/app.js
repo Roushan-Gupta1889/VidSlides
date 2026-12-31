@@ -49,11 +49,25 @@ function buildCorsOriginHandler() {
     : [];
   const allowed = new Set([...defaultLocalOrigins, ...extra]);
 
+  const rawPatterns = (process.env.CORS_ORIGIN_PATTERNS || '').trim();
+  const patternList = rawPatterns
+    ? (rawPatterns.startsWith('[')
+      ? (() => { try { return JSON.parse(rawPatterns); } catch { return []; } })()
+      : rawPatterns.split(','))
+    : [];
+  const patterns = (Array.isArray(patternList) ? patternList : [])
+    .map((p) => {
+      try { return new RegExp(String(p).trim()); } catch { return null; }
+    })
+    .filter(Boolean);
+
   return (origin, callback) => {
     // Allow non-browser / same-origin / server-to-server requests (Next.js API routes, curl)
     if (!origin) return callback(null, true);
     const normalized = origin.replace(/\/+$/, '');
-    if (allowed.has(normalized)) return callback(null, true);
+    if (allowed.has(normalized) || patterns.some((re) => re.test(normalized))) {
+      return callback(null, true);
+    }
     return callback(null, false);
   };
 }

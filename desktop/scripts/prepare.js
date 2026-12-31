@@ -79,10 +79,18 @@ async function downloadYtdlp() {
   const fresh = fs.existsSync(cached) && Date.now() - fs.statSync(cached).mtimeMs < 24 * 3600 * 1000;
   if (!fresh || args.has('--refresh-ytdlp')) {
     step(`Downloading ${asset}...`);
-    const res = await fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${asset}`);
-    if (!res.ok) throw new Error(`yt-dlp download failed: HTTP ${res.status}`);
-    fs.mkdirSync(binDir, { recursive: true });
-    fs.writeFileSync(cached, Buffer.from(await res.arrayBuffer()));
+    try {
+      const res = await fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${asset}`);
+      if (!res.ok) throw new Error(`yt-dlp download failed: HTTP ${res.status}`);
+      fs.mkdirSync(binDir, { recursive: true });
+      fs.writeFileSync(cached, Buffer.from(await res.arrayBuffer()));
+    } catch (err) {
+      if (!args.has('--refresh-ytdlp') && fs.existsSync(cached)) {
+        step(`Download skipped (${err.message}); using existing cached ${asset}`);
+      } else {
+        throw err;
+      }
+    }
   } else {
     step(`Using cached ${asset}`);
   }
